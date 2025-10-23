@@ -1,5 +1,9 @@
 # Estegano: Esteganografía con marcas de agua invisibles (Imagen y PDF)
 
+[![Licencia](https://img.shields.io/badge/license-CC%20BY--NC%204.0-blue.svg)](https://creativecommons.org/licenses/by-nc/4.0/) [![Python](https://img.shields.io/badge/python-3.8%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/) ![Estado](https://img.shields.io/badge/status-local%20dev-green.svg) [![Flask](https://img.shields.io/badge/flask-2.x-000000.svg?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
+
+Idioma: Español | English: [README.en.md](README.en.md)
+
 Estegano es un software en Python 3.x para insertar y extraer mensajes ocultos como marcas de agua invisibles. Implementa una técnica de LSB (Least Significant Bit) con redundancia y verificación CRC para lograr robustez básica frente a pequeñas modificaciones. Funciona tanto con imágenes (JPG/PNG/BMP; salida en PNG para preservar LSB) como con documentos PDF (inserta una imagen invisible en una página adicional al final).
 
 ## Características
