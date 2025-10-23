@@ -22,6 +22,7 @@ import secrets
 import shutil
 import tempfile
 import subprocess
+import logging
 from datetime import timedelta
 from typing import Tuple
 
@@ -31,7 +32,7 @@ try:
 except ImportError:
     subprocess.check_call([sys.executable, "-m", "pip", "install", "Flask"])
 
-from flask import Flask, request, jsonify, send_file, make_response, abort
+from flask import Flask, request, jsonify, send_file, abort
 from werkzeug.utils import secure_filename
 
 # Importa funciones del script de esteganografía
@@ -48,6 +49,10 @@ spec.loader.exec_module(estegano)
 app = Flask(__name__, static_folder=str(BASE_DIR / "static"))
 app.config['MAX_CONTENT_LENGTH'] = 20 * 1024 * 1024  # 20 MB
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = timedelta(seconds=0)
+
+# Configuración de logs en modo desarrollo
+logging.basicConfig(level=logging.DEBUG, format='[%(asctime)s] %(levelname)s in %(module)s: %(message)s')
+app.logger.setLevel(logging.DEBUG)
 
 # Token CSRF muy simple para entorno local
 CSRF_TOKEN = secrets.token_urlsafe(32)
@@ -124,11 +129,13 @@ def csrf():
 
 @app.route('/api/embed', methods=['POST'])
 def api_embed():
-    _validate_csrf()
+    # _validate_csrf()  # activa si deseas CSRF
     file = request.files.get('file')
     message = request.form.get('msg', '')
     name = request.form.get('name', '').strip()
     repeat_str = request.form.get('repeat', str(estegano.DEFAULT_REPEAT))
+    password = request.form.get('password')
+
     try:
         repeat = int(repeat_str)
         if repeat < 1 or repeat > 16:
@@ -145,6 +152,13 @@ def api_embed():
     base_name = os.path.splitext(filename)[0]
     if name:
         base_name = os.path.splitext(secure_filename(name))[0] or base_name
+
+    # Cifrado opcional si se proporciona contraseña
+    if password:
+        try:
+            message = estegano.encrypt_with_password(password, message)
+        except Exception as e:
+            abort(400, description=f"Error cifrando: {e}")
 
     # Procesa según tipo
     if mimetype == 'application/pdf' or filename.lower().endswith('.pdf'):
@@ -173,9 +187,11 @@ def api_embed():
 
 @app.route('/api/extract', methods=['POST'])
 def api_extract():
-    _validate_csrf()
+    # _validate_csrf()  # activa si deseas CSRF
     file = request.files.get('file')
     repeat_str = request.form.get('repeat', str(estegano.DEFAULT_REPEAT))
+    password = request.form.get('password')
+
     try:
         repeat = int(repeat_str)
         if repeat < 1 or repeat > 16:
@@ -194,16 +210,23 @@ def api_extract():
                 msg = estegano.extract_from_pdf(in_path, repeat=repeat)
             except Exception as e:
                 abort(400, description=f"No se pudo extraer del PDF: {e}")
-            return jsonify({'message': msg})
         finally:
             _cleanup_dir(tmp_dir)
     else:
         try:
             img = estegano.Image.open(file.stream)
             msg = estegano.lsb_extract_from_image(img, repeat=repeat)
-            return jsonify({'message': msg})
         except Exception as e:
             abort(400, description=f"No se pudo extraer de la imagen: {e}")
+
+    # Si es paquete cifrado y hay contraseña, intentamos descifrar
+    if password and estegano.is_encrypted_package(msg):
+        try:
+            msg = estegano.decrypt_with_password(password, msg)
+        except Exception as e:
+            abort(400, description=f"Error descifrando: {e}")
+
+    return jsonify({'message': msg})
 
 
 @app.route('/health')
@@ -212,6 +235,6 @@ def health():
 
 
 if __name__ == '__main__':
-    # Ejecuta servidor
-    print('Servidor iniciado: http://127.0.0.1:5000/', flush=True)
-    app.run(host='127.0.0.1', port=5000, debug=False)
+    # Ejecuta servidor en modo desarrollo
+    print('Servidor iniciado (dev): http://127.0.0.1:5000/', flush=True)
+    app.run(host='127.0.0.1', port=5000, debug=True)

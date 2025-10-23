@@ -72,8 +72,38 @@ Server: `server.py`
 - In PDF, the watermark is stored as an invisible image on a new page; removing or altering that page loses the message.
 
 ## Security and Privacy
-- Messages are not encrypted; they are only hidden. For confidentiality, add a crypto layer (e.g., AES) before embedding.
+- By default, messages are only hidden (LSB) without encryption.
+- Optionally, you can enable AES-256 encryption before embedding by passing `--password`.
 - The server uses a simple CSRF token and security headers; it is not a production deployment.
+
+## AES Encryption Layer (optional)
+This project supports a symmetric encryption layer before embedding the message. Features:
+- Secure key derivation using `PBKDF2-HMAC-SHA256` with a random `salt` (16 bytes).
+- Default iterations: `200000`.
+- `AES-256-CBC` encryption with a unique `IV` (16 bytes) per message.
+- Base64 encoding for `salt`, `iv`, and `ct` (ciphertext).
+- The encrypted package is serialized as JSON with format `ENCv1`.
+
+CLI usage:
+- Embed with encryption: `python estegano.py embed -i base.png -o base_marked.png -m "Message" --repeat 5 --password MySecret123`
+- Extract and decrypt: `python estegano.py extract -i base_marked.png --repeat 5 --password MySecret123`
+
+Web usage:
+- Embed: add the `password` field in the form; if present, the message is encrypted before embedding.
+- Extract: add `password` to attempt decryption when the extracted content is an `ENCv1` package.
+
+Security notes:
+- Use long, unique passwords; consider a password manager.
+- Changing `--repeat` does not affect encryption, only LSB robustness.
+- If you don’t provide a password during extraction, the JSON package will be returned as-is.
+- PyCryptodome is used as the cryptographic backend (alternative: OpenSSL via `cryptography`).
+
+Decryption process (reference):
+1) Read the `ENCv1` JSON package.
+2) Base64-decode `salt`, `iv`, and `ct`.
+3) Derive the key with PBKDF2-HMAC-SHA256 using the same password and the provided `salt` and `iter`.
+4) Decrypt with AES-256 in CBC mode and `unpad` (PKCS7).
+5) Decode UTF-8 to obtain the original message.
 
 ## Project Structure
 ```

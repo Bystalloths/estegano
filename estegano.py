@@ -37,14 +37,19 @@ from typing import List, Tuple
 # -------------------------------------------------------------
 # Gestión de dependencias comunes de forma autocontenida
 # -------------------------------------------------------------
-REQUIRED_LIBS = ["Pillow", "PyPDF2", "reportlab"]
+REQUIRED_LIBS = ["Pillow", "PyPDF2", "reportlab", "pycryptodome"]
 
 def ensure_libs():
     """Intenta importar las dependencias y, si faltan, las instala con pip."""
     missing = []
     for lib in REQUIRED_LIBS:
         try:
-            __import__(lib if lib != "Pillow" else "PIL")
+            if lib == "Pillow":
+                __import__("PIL")
+            elif lib == "pycryptodome":
+                __import__("Crypto")
+            else:
+                __import__(lib)
         except ImportError:
             missing.append(lib)
     if not missing:
@@ -65,6 +70,14 @@ from PIL import Image
 from PyPDF2 import PdfReader, PdfWriter, PdfMerger
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
+# Cifrado AES-256 con PyCryptodome
+import base64
+import json
+from Crypto.Cipher import AES
+from Crypto.Random import get_random_bytes
+from Crypto.Protocol.KDF import PBKDF2
+from Crypto.Util.Padding import pad, unpad
+from Crypto.Hash import SHA256
 
 # -------------------------------------------------------------
 # Utilidades LSB con redundancia y CRC
@@ -339,31 +352,36 @@ def is_image_file(path: str) -> bool:
 def is_pdf_file(path: str) -> bool:
     return os.path.splitext(path)[1].lower() == ".pdf"
 
-def embed_dispatch(input_path: str, output_path: str, message: str, repeat: int = DEFAULT_REPEAT) -> None:
+def embed_dispatch(input_path: str, output_path: str, message: str, repeat: int = DEFAULT_REPEAT, password: str | None = None) -> None:
+    # Si hay contraseña, ciframos el mensaje y embebemos el paquete JSON
+    msg_to_embed = encrypt_with_password(password, message) if password else message
     if is_image_file(input_path):
         if not os.path.isfile(input_path):
             raise FileNotFoundError(f"No existe la imagen: {input_path}")
         img = Image.open(input_path)
-        out_img = lsb_embed_in_image(img, message, repeat=repeat)
-        # Para preservar LSB, siempre guardamos como PNG
+        out_img = lsb_embed_in_image(img, msg_to_embed, repeat=repeat)
         out_ext = os.path.splitext(output_path)[1].lower()
         if out_ext != ".png":
             print("Aviso: la salida se guardará como PNG para preservar LSB.")
             output_path = os.path.splitext(output_path)[0] + ".png"
         out_img.save(output_path, format="PNG")
     elif is_pdf_file(input_path):
-        embed_in_pdf(input_path, output_path, message, repeat=repeat)
+        embed_in_pdf(input_path, output_path, msg_to_embed, repeat=repeat)
     else:
         raise ValueError("Formato de entrada no soportado. Use imagen (PNG/JPG/BMP) o PDF.")
 
-def extract_dispatch(input_path: str, repeat: int = DEFAULT_REPEAT) -> str:
+def extract_dispatch(input_path: str, repeat: int = DEFAULT_REPEAT, password: str | None = None) -> str:
     if is_image_file(input_path):
         img = Image.open(input_path)
-        return lsb_extract_from_image(img, repeat=repeat)
+        msg = lsb_extract_from_image(img, repeat=repeat)
     elif is_pdf_file(input_path):
-        return extract_from_pdf(input_path, repeat=repeat)
+        msg = extract_from_pdf(input_path, repeat=repeat)
     else:
         raise ValueError("Formato de entrada no soportado. Use imagen (PNG/JPG/BMP) o PDF.")
+    # Si el mensaje es un paquete cifrado y hay contraseña, desciframos
+    if password and is_encrypted_package(msg):
+        return decrypt_with_password(password, msg)
+    return msg
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -375,10 +393,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_embed.add_argument("--out", dest="output", required=True, help="Ruta del archivo de salida (PNG para imagen, PDF para documento)")
     p_embed.add_argument("--msg", dest="message", required=True, help="Mensaje secreto a ocultar")
     p_embed.add_argument("--repeat", dest="repeat", type=int, default=DEFAULT_REPEAT, help="Repetición por bit para robustez (defecto: 3)")
+    p_embed.add_argument("--password", dest="password", help="Contraseña para cifrado AES-256 (opcional)")
 
     p_extract = sub.add_parser("extract", help="Extraer marca de agua")
     p_extract.add_argument("--in", dest="input", required=True, help="Ruta del archivo marcado (imagen PNG/JPG/BMP o PDF)")
     p_extract.add_argument("--repeat", dest="repeat", type=int, default=DEFAULT_REPEAT, help="Repetición por bit usada en inserción")
+    p_extract.add_argument("--password", dest="password", help="Contraseña para descifrado si el paquete está cifrado (opcional)")
 
     return parser
 
@@ -388,10 +408,10 @@ def main():
 
     try:
         if args.command == "embed":
-            embed_dispatch(args.input, args.output, args.message, repeat=args.repeat)
+            embed_dispatch(args.input, args.output, args.message, repeat=args.repeat, password=args.password)
             print(f"Marca de agua insertada correctamente en: {args.output}")
         elif args.command == "extract":
-            msg = extract_dispatch(args.input, repeat=args.repeat)
+            msg = extract_dispatch(args.input, repeat=args.repeat, password=args.password)
             print("Mensaje recuperado:")
             print(msg)
         else:
@@ -402,3 +422,73 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# -------------------------------------------------------------
+# Parámetros de KDF
+KDF_ITERATIONS = 200_000  # Iteraciones PBKDF2-HMAC-SHA256
+SALT_BYTES = 16           # Tamaño del salt aleatorio
+
+# -------------------------------------------------------------
+# Capa de cifrado AES-256 opcional
+# -------------------------------------------------------------
+
+def derive_key(password: str, salt: bytes, iterations: int = KDF_ITERATIONS) -> bytes:
+    """Deriva una clave de 256 bits usando PBKDF2-HMAC-SHA256."""
+    if not password:
+        raise ValueError("Contraseña vacía para derivación de clave")
+    return PBKDF2(password, salt, dkLen=32, count=iterations, hmac_hash_module=SHA256)
+
+
+def encrypt_with_password(password: str, plaintext: str) -> str:
+    """Cifra el mensaje usando AES-256-CBC.
+    Devuelve un paquete JSON (ENCv1) con salt, iv y ct en Base64 y metadatos.
+    """
+    try:
+        salt = get_random_bytes(SALT_BYTES)
+        key = derive_key(password, salt, KDF_ITERATIONS)
+        iv = get_random_bytes(16)
+        data = plaintext.encode("utf-8")
+        cipher = AES.new(key, AES.MODE_CBC, iv)
+        ct = cipher.encrypt(pad(data, AES.block_size))
+        package = {
+            "type": "ENCv1",
+            "kdf": "PBKDF2-HMAC-SHA256",
+            "iter": KDF_ITERATIONS,
+            "salt": base64.b64encode(salt).decode("ascii"),
+            "iv": base64.b64encode(iv).decode("ascii"),
+            "ct": base64.b64encode(ct).decode("ascii"),
+        }
+        return json.dumps(package, separators=(",", ":"))
+    except Exception as e:
+        raise ValueError(f"Error cifrando mensaje: {e}")
+
+
+def is_encrypted_package(s: str) -> bool:
+    """Detecta si la cadena es un paquete JSON ENCv1."""
+    try:
+        obj = json.loads(s)
+        return isinstance(obj, dict) and obj.get("type") == "ENCv1"
+    except Exception:
+        return False
+
+
+def decrypt_with_password(password: str, package: str) -> str:
+    """Descifra un paquete JSON ENCv1 y devuelve el texto original.
+    Proceso inverso: PBKDF2 -> AES-CBC -> unpad -> UTF-8.
+    """
+    try:
+        obj = json.loads(package)
+        if obj.get("type") != "ENCv1":
+            raise ValueError("Paquete no reconocido")
+        salt = base64.b64decode(obj["salt"]) 
+        iv = base64.b64decode(obj["iv"]) 
+        ct = base64.b64decode(obj["ct"]) 
+        iterations = int(obj.get("iter", KDF_ITERATIONS))
+        key = derive_key(password, salt, iterations)
+        cipher = AES.new(key, AES.MODE_CBC, iv)
+        pt_padded = cipher.decrypt(ct)
+        pt = unpad(pt_padded, AES.block_size)
+        return pt.decode("utf-8")
+    except Exception as e:
+        raise ValueError(f"Error descifrando paquete: {e}")

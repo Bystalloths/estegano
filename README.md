@@ -76,8 +76,38 @@ Servidor: `server.py`
 - En PDF, la marca se inserta como una imagen invisible en una página adicional; si se elimina esa página o se modifica su contenido, el mensaje se pierde.
 
 ## Seguridad y Privacidad
-- No cifra el mensaje; solo lo oculta. Si requieres confidencialidad, añade una capa de cifrado (p. ej., AES) antes de la inserción.
+- Por defecto, el mensaje solo se oculta (LSB) sin cifrado.
+- Opcionalmente, puedes activar cifrado AES-256 antes de la inserción usando `--password`.
 - El servidor utiliza un token CSRF simple y cabeceras de seguridad. No es un entorno de producción.
+
+## Capa de Cifrado AES (opcional)
+Este proyecto soporta una capa de cifrado simétrica antes de insertar el mensaje. Características:
+- Derivación de clave segura con `PBKDF2-HMAC-SHA256` y `salt` aleatorio (16 bytes).
+- Iteraciones por defecto: `200000`.
+- Cifrado `AES-256-CBC` con `IV` único (16 bytes) por mensaje.
+- Codificación en Base64 de `salt`, `iv` y `ct` (ciphertext).
+- El paquete cifrado se serializa como JSON con formato `ENCv1`.
+
+Uso por CLI:
+- Insertar cifrado: `python estegano.py embed -i base.png -o base_marked.png -m "Mensaje" --repeat 5 --password MiSecreta123`
+- Extraer y descifrar: `python estegano.py extract -i base_marked.png --repeat 5 --password MiSecreta123`
+
+Uso en Web:
+- Inserción: añade el campo `password` en el formulario; si está presente, el mensaje se cifra antes de insertarse.
+- Extracción: añade `password` para intentar descifrar si el contenido extraído es un paquete `ENCv1`.
+
+Notas de seguridad:
+- Usa contraseñas largas y únicas; considera un gestor de contraseñas.
+- Cambiar `--repeat` no afecta al cifrado, solo a la robustez LSB.
+- Si no se proporciona contraseña en extracción, se devolverá el paquete JSON sin descifrar.
+- PyCryptodome se usa como backend criptográfico confiable (alternativa: OpenSSL vía `cryptography`).
+
+Proceso de descifrado (referencia):
+1) Leer el paquete JSON `ENCv1`.
+2) Decodificar Base64 de `salt`, `iv` y `ct`.
+3) Derivar la clave con PBKDF2-HMAC-SHA256 usando la misma contraseña y el `salt` y `iter` indicados.
+4) Descifrar con AES-256 en modo CBC y realizar `unpad` (PKCS7).
+5) Decodificar UTF-8 para obtener el mensaje original.
 
 ## Estructura del Proyecto
 ```
