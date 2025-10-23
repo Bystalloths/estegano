@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Esteganografía LSB - Marca de Agua Invisible</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="header">
+    <h1>Esteganografía LSB</h1>
+    <p>Insertar y extraer marcas de agua invisibles en imágenes y PDFs</p>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <h2>Insertar marca de agua</h2>
+      <form id="embedForm" class="form" autocomplete="off">
+        <div class="form-row">
+          <label for="embedFile">Archivo (PNG/JPG/BMP o PDF)</label>
+          <input type="file" id="embedFile" name="file" accept=".png,.jpg,.jpeg,.bmp,.pdf" required />
+        </div>
+        <div id="embedDrop" class="dropzone" tabindex="0" aria-label="Arrastra y suelta archivo aquí">Arrastra y suelta aquí o haz clic para seleccionar</div>
+        <div class="form-row">
+          <label for="embedMsg">Mensaje secreto</label>
+          <textarea id="embedMsg" name="msg" rows="3" placeholder="Marca de agua personalizada por el usuario" required></textarea>
+        </div>
+        <div class="form-row inline">
+          <div>
+            <label for="embedRepeat">Robustez (repeat)</label>
+            <input type="number" id="embedRepeat" name="repeat" min="1" max="16" value="3" />
+          </div>
+          <div class="hint">Repite bits para tolerar pequeñas modificaciones</div>
+        </div>
+        <div class="form-row inline">
+          <div>
+            <label for="embedName">Nombre base (opcional)</label>
+            <input type="text" id="embedName" name="name" placeholder="nombre_salida" />
+          </div>
+          <div class="hint">Se usará para nombrar el archivo generado</div>
+        </div>
+        <button type="submit" class="btn">Insertar</button>
+        <div id="embedStatus" class="status" aria-live="polite"></div>
+        <a id="downloadLink" class="btn secondary hidden" download>Descargar archivo marcado</a>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Extraer marca de agua</h2>
+      <form id="extractForm" class="form" autocomplete="off">
+        <div class="form-row">
+          <label for="extractFile">Archivo marcado (PNG/JPG/BMP o PDF)</label>
+          <input type="file" id="extractFile" name="file" accept=".png,.jpg,.jpeg,.bmp,.pdf" required />
+        </div>
+        <div id="extractDrop" class="dropzone" tabindex="0" aria-label="Arrastra y suelta archivo aquí">Arrastra y suelta aquí o haz clic para seleccionar</div>
+        <div class="form-row inline">
+          <div>
+            <label for="extractRepeat">Robustez (repeat)</label>
+            <input type="number" id="extractRepeat" name="repeat" min="1" max="16" value="3" />
+          </div>
+          <div class="hint">Usa el mismo repeat que al insertar</div>
+        </div>
+        <button type="submit" class="btn">Extraer</button>
+        <div id="extractStatus" class="status" aria-live="polite"></div>
+        <div id="extractResult" class="result" role="region" aria-live="polite"></div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <small>Funciona localmente. No se envían datos a terceros.</small>
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
