@@ -97,6 +97,19 @@ Este software se distribuye bajo la licencia **Creative Commons Attribution-NonC
 
 Para usos comerciales, por favor contacta al autor para obtener un permiso diferente.
 
+## Roadmap
+- Cifrado opcional (AES) antes de la inserción.
+- Código de corrección de errores (Hamming / Reed–Solomon) configurable.
+- Mayor robustez en JPEG (técnicas basadas en DCT) como alternativa.
+- Soporte de audio WAV con LSB.
+- UI: indicador de progreso, estados de carga/éxito/error, modo oscuro e i18n.
+- Procesamiento por lotes (múltiples archivos).
+- Pruebas unitarias y CI; cobertura y linting.
+- Dockerfile y guía de despliegue.
+- PDF: inserción en metadatos/XMP o fondo invisible (sin página extra).
+- Seguridad: límites de tasa y validaciones adicionales.
+- Rendimiento: streaming para PDFs grandes y menor uso de memoria.
+
 ## Créditos
 - Implementación en Python con `Pillow`, `PyPDF2` y `reportlab`.
 - Interfaz web con `Flask` y frontend responsivo.

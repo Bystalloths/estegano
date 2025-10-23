@@ -93,6 +93,19 @@ This software is distributed under **Creative Commons Attribution-NonCommercial 
 
 For commercial use, please contact the author for a different permission.
 
+## Roadmap
+- Optional encryption (AES) before embedding.
+- Configurable error-correcting codes (Hamming / Reed–Solomon).
+- Better JPEG robustness (DCT-based techniques) as an alternative.
+- WAV audio support with LSB.
+- UI: progress indicator, loading/success/error states, dark mode and i18n.
+- Batch processing (multiple files).
+- Unit tests and CI; coverage and linting.
+- Dockerfile and deployment guide.
+- PDF: embed in metadata/XMP or invisible background (without extra page).
+- Security: rate limiting and additional validations.
+- Performance: streaming for large PDFs and reduced memory footprint.
+
 ## Credits
 - Python implementation using `Pillow`, `PyPDF2`, and `reportlab`.
 - Web interface using `Flask` and a responsive frontend.
