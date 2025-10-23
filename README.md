@@ -1,0 +1,98 @@
+# Estegano: Esteganografía con marcas de agua invisibles (Imagen y PDF)
+
+Estegano es un software en Python 3.x para insertar y extraer mensajes ocultos como marcas de agua invisibles. Implementa una técnica de LSB (Least Significant Bit) con redundancia y verificación CRC para lograr robustez básica frente a pequeñas modificaciones. Funciona tanto con imágenes (JPG/PNG/BMP; salida en PNG para preservar LSB) como con documentos PDF (inserta una imagen invisible en una página adicional al final).
+
+## Características
+- Inserción y extracción de mensajes de texto ocultos en imágenes y PDFs.
+- LSB con redundancia (repetición configurable) y CRC32 para detección de integridad.
+- Conversión de JPG a PNG al guardar el resultado para preservar los bits menos significativos.
+- CLI auto-contenida con instalación de dependencias si faltan: `Pillow`, `PyPDF2`, `reportlab`.
+- Interfaz web (Flask) con endpoints seguros y UI responsiva (drag-and-drop, nombre de archivo de salida opcional).
+- Validaciones y manejo de errores: tamaño de mensaje, tipo de archivo, parámetros.
+
+## Requisitos
+- Python 3.8 o superior.
+- En Windows: PowerShell y permisos para instalar paquetes si faltan.
+
+Dependencias (se instalan automáticamente al ejecutar):
+- `Pillow`
+- `PyPDF2`
+- `reportlab`
+- `Flask` (solo para la interfaz web)
+
+## Instalación
+No requiere instalación previa más allá de Python. Al ejecutar los scripts, las dependencias se instalan automáticamente si no están presentes.
+
+## Uso por CLI
+Archivo principal: `estegano.py`
+
+- Insertar en imagen:
+  - `python estegano.py embed -i base.png -o base_marked.png -m "Mensaje oculto" --repeat 5`
+  - Si el original es JPG: `-i foto.jpg` y la salida se guardará en PNG.
+
+- Extraer de imagen:
+  - `python estegano.py extract -i base_marked.png --repeat 5`
+
+- Insertar en PDF:
+  - `python estegano.py embed -i base.pdf -o base_marked.pdf -m "Mensaje oculto" --repeat 5`
+
+- Extraer de PDF:
+  - `python estegano.py extract -i base_marked.pdf --repeat 5`
+
+Notas:
+- `--repeat` define cuántas veces se repite cada bit para mayor robustez (1–16). Valores mayores incrementan tolerancia a pequeñas modificaciones, pero también el tamaño necesario.
+- Para JPG, el algoritmo escribe la salida en PNG para evitar pérdidas que eliminarían los LSB.
+
+## Guía Rápida
+- CLI (imagen): `python estegano.py embed -i base.png -o base_marked.png -m "Mensaje" --repeat 5` y `python estegano.py extract -i base_marked.png --repeat 5`
+- CLI (PDF): `python estegano.py embed -i base.pdf -o base_marked.pdf -m "Mensaje" --repeat 5` y `python estegano.py extract -i base_marked.pdf --repeat 5`
+- Web: `python server.py` y abre `http://127.0.0.1:5000/`. Arrastra tu archivo, escribe el mensaje, opcionalmente el “Nombre base” y pulsa Insertar. Para extraer, sube el archivo marcado y pulsa Extraer.
+- Consejos: usa `--repeat` alto (p. ej., 5–9) para mayor tolerancia; recuerda que la salida de imágenes se guarda en PNG.
+
+## Interfaz Web
+Servidor: `server.py`
+
+- Arrancar el servidor:
+  - `python server.py`
+  - Abre `http://127.0.0.1:5000/`
+
+- Funciones del frontend:
+  - Formularios de inserción y extracción.
+  - Drag-and-drop y selector de archivos.
+  - Campo opcional “Nombre base” para personalizar el nombre de la descarga (`<nombre>_marked.png` / `<nombre>_marked.pdf`).
+  - Protección CSRF básica y validación de tipos de archivo.
+
+- Endpoints:
+  - `POST /api/embed` (archivo + `msg` + `repeat` + `name` opcional)
+  - `POST /api/extract` (archivo + `repeat`)
+
+## Robustez y Limitaciones
+- LSB con redundancia mejora resistencia a leves cambios (recompresión PNG con ajustes, pequeñas ediciones). Sin embargo, no garantiza supervivencia ante transformaciones agresivas, recortes o recompression con pérdida (JPEG). 
+- CRC32 detecta corrupción del mensaje oculto. Si la verificación falla, la extracción reportará error.
+- En PDF, la marca se inserta como una imagen invisible en una página adicional; si se elimina esa página o se modifica su contenido, el mensaje se pierde.
+
+## Seguridad y Privacidad
+- No cifra el mensaje; solo lo oculta. Si requieres confidencialidad, añade una capa de cifrado (p. ej., AES) antes de la inserción.
+- El servidor utiliza un token CSRF simple y cabeceras de seguridad. No es un entorno de producción.
+
+## Estructura del Proyecto
+```
+├── estegano.py      # Script CLI de esteganografía (imagen y PDF)
+├── server.py        # Servidor Flask + endpoints + UI
+├── index.html       # Interfaz web
+└── static/
+    ├── css/style.css
+    └── js/app.js
+```
+
+## Licencia
+Este software se distribuye bajo la licencia **Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)**. Puedes usar, compartir y adaptar el material **solo para fines no comerciales**, con **atribución**.
+
+- Resumen: https://creativecommons.org/licenses/by-nc/4.0/
+- Texto legal completo: https://creativecommons.org/licenses/by-nc/4.0/legalcode
+
+Para usos comerciales, por favor contacta al autor para obtener un permiso diferente.
+
+## Créditos
+- Implementación en Python con `Pillow`, `PyPDF2` y `reportlab`.
+- Interfaz web con `Flask` y frontend responsivo.
